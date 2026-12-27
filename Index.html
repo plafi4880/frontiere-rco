@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FrontièreÉco</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --green:#22c55e; --accent:#38bdf8; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:16px 14px 90px; }
+    h1 { margin:0 0 4px; font-size:1.4rem; }
+    .sub { color:var(--muted); font-size:0.85rem; margin-bottom:16px; }
+    .search { width:100%; padding:12px; border-radius:12px; border:1px solid #334155; background:var(--card); color:#fff; font-size:1rem; margin-bottom:14px; }
+    .card { background:var(--card); border-radius:14px; padding:14px; margin-bottom:12px; border:1px solid #334155; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+    .name { font-weight:700; font-size:1rem; }
+    .meta { color:var(--muted); font-size:0.8rem; }
+    .prices { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; margin-bottom:10px; }
+    .pbox { background:#0f172a; padding:8px; border-radius:10px; text-align:center; border:1px solid #334155; }
+    .pbox.best { border-color:var(--green); background:rgba(34,197,94,0.12); }
+    .flag { font-size:0.75rem; color:var(--muted); display:block; }
+    .val { font-weight:700; font-size:1rem; }
+    .qty { display:flex; align-items:center; justify-content:flex-end; gap:10px; }
+    .btn { width:34px; height:34px; border-radius:10px; border:none; background:#334155; color:#fff; font-size:1.2rem; font-weight:700; }
+    .btn.add { background:var(--accent); color:#0f172a; }
+    .bar { position:fixed; bottom:0; left:0; right:0; background:#1e293b; border-top:1px solid #334155; padding:12px 14px; display:flex; justify-content:space-around; text-align:center; }
+    .bar small { display:block; color:var(--muted); font-size:0.72rem; }
+    .bar strong { font-size:1rem; }
+    .win { color:var(--green); }
+  </style>
+</head>
+<body>
+  <h1>🛒 FrontièreÉco</h1>
+  <div class="sub" id="status">Chargement des prix du jour...</div>
+  <input class="search" id="search" placeholder="Rechercher un produit..." />
+  <div id="list"></div>
+
+  <div class="bar">
+    <div><small>🇧🇪 BE</small><strong id="t-be">0,00 €</strong></div>
+    <div><small>🇩🇪 DE</small><strong id="t-de">0,00 €</strong></div>
+    <div><small>🇳🇱 NL</small><strong id="t-nl">0,00 €</strong></div>
+  </div>
+
+  <script>
+    let items = [];
+    const cart = {};
+
+    async function loadCSV() {
+      try {
+        const res = await fetch('./prix_frontiere.csv?t=' + Date.now());
+        const text = await res.text();
+        const lines = text.trim().split(/\r?\n/).slice(1);
+        items = lines.map((line, i) => {
+          const [nom, cat, unite, be, de, nl] = line.split(';');
+          return {
+            id: i, nom, cat, unite,
+            be: parseFloat(be) || null,
+            de: parseFloat(de) || null,
+            nl: parseFloat(nl) || null
+          };
+        }).filter(x => x.nom);
+        document.getElementById('status').textContent = items.length + ' produits à jour automatiquement';
+        render();
+      } catch
