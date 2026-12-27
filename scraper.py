@@ -1,5 +1,7 @@
 import csv
+import time
 import requests
+
 PANIER_CIBLE = [
     {"nom": "Coca-Cola Zero", "cat": "Boissons", "unite": "1.5L", "q_nl": "Coca-Cola Zero 1.5l", "q_de": "Coca-Cola Zero"},
     {"nom": "Nutella", "cat": "Épicerie", "unite": "450g", "q_nl": "Nutella 400g", "q_de": "Nutella"},
@@ -34,11 +36,17 @@ def scrape_ah_nl(query, token):
     try:
         r = requests.get(
             "https://api.ah.nl/mobile-services/product/search/v2",
-            headers={"Authorization": f"Bearer {token}", "User-Agent": "Appie/8.22.3"},
+            headers={
+                "Authorization": f"Bearer {token}",
+                "User-Agent": "Appie/8.22.3",
+                "x-application": "AHWEBSHOP",
+            },
             params={"query": query, "size": 3, "sortOn": "RELEVANCE"},
             timeout=15,
         )
         print(f"AH [{query}]: {r.status_code}")
+        if r.status_code != 200:
+            return ""
         for p in r.json().get("products", []):
             price = p.get("currentPrice") or p.get("priceBeforeBonus")
             if price:
@@ -59,8 +67,11 @@ def scrape_dm_de(query):
             timeout=15,
         )
         print(f"DM [{query}]: {r.status_code}")
+        if r.status_code != 200:
+            return ""
         for p in r.json().get("products", []):
-            val = p.get("price", {}).get("value")
+            price_obj = p.get("price")
+            val = price_obj.get("value") if isinstance(price_obj, dict) else price_obj
             if val:
                 return round(float(val), 2)
     except Exception as e:
@@ -75,6 +86,7 @@ def main():
         p_de = scrape_dm_de(item["q_de"])
         print(f"-> {item['nom']} | DE: {p_de} | NL: {p_nl}")
         rows.append([item["nom"], item["cat"], item["unite"], "", p_de, p_nl])
+        time.sleep(1.5)  # Pause pour éviter le blocage 403 chez dm
 
     with open("prix_frontiere.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, delimiter=";")
