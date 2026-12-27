@@ -38,7 +38,7 @@ function R(){
   document.getElementById('l').innerHTML=h;
   document.getElementById('b').textContent=f(tb);document.getElementById('d').textContent=f(td);document.getElementById('n').textContent=f(tn);
 }
-fetch('prix_frontiere.csv?t='+Date.now()).then(function(r){if(!r.ok)throw new Error(r.status);return r.text();}).then(function(t){
+fetch('https://raw.githubusercontent.com/plafi4880/frontiere-rco/main/prix_frontiere.csv?t='+Date.now()).then(function(r){if(!r.ok)throw new Error(r.status);return r.text();}).then(function(t){
   I=t.trim().split('\n').slice(1).map(function(x,i){var a=x.replace('\r','').split(';');return{i:i,m:a[0]||'',c:a[1]||'',u:a[2]||'',b:parseFloat(a[3])||0,d:parseFloat(a[4])||0,n:parseFloat(a[5])||0};}).filter(function(x){return x.m;});
   document.getElementById('s').textContent=I.length+' produits à jour';R();
 }).catch(function(e){document.getElementById('s').textContent='Erreur: '+e.message;});
