@@ -1,0 +1,27 @@
+name: Mise à jour des prix
+
+on:
+  schedule:
+    - cron: '0 5 * * *' # Tous les matins à 6h00 (heure belge)
+  workflow_dispatch:    # Permet de lancer manuellement en 1 clic
+
+permissions:
+  contents: write
+
+jobs:
+  update-prices:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - run: python scraper.py
+      - name: Sauvegarder le CSV
+        run: |
+          git config user.name "FrontiereEco Bot"
+          git config user.email "bot@frontiere-eco.local"
+          git add prix_frontiere.csv
+          git diff --staged --quiet || git commit -m "Mise à jour automatique des prix"
+          git push
