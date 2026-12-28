@@ -7,7 +7,7 @@ PANIER_CIBLE = [
     {"nom": "Coca-Cola Zero", "cat": "Boissons", "unite": "1.5L", "q_nl": "Coca-Cola zero sugar 1.5", "q_de": ""},
     {"nom": "Nutella", "cat": "Épicerie", "unite": "450g", "q_nl": "Nutella 400g", "q_de": ""},
     {"nom": "Beurre de cacahuète 100%", "cat": "Épicerie", "unite": "350g", "q_nl": "pindakaas 100%", "q_de": "Erdnussmus"},
-    {"nom": "Gel Douche Dove", "cat": "Hygiène", "unite": "250ml", "q_nl": "Dove douchegel 250ml", "q_de": "Dove Duschgel 250ml"},
+    {"nom": "Gel Douche Dove", "cat": "Hygiène", "unite": "250ml", "q_nl": "Dove douchecreme", "q_de": "Dove Duschgel 250ml"},
     {"nom": "Dentifrice Colgate", "cat": "Hygiène", "unite": "75ml", "q_nl": "Colgate tandpasta 75ml", "q_de": "Colgate Zahnpasta 75ml"},
     {"nom": "Lessive Ariel", "cat": "Entretien", "unite": "1L/Pods", "q_nl": "Ariel wasmiddel", "q_de": "Ariel Waschmittel"},
 ]
@@ -15,15 +15,20 @@ PANIER_CIBLE = [
 MOTS_LOTS = ("voordeel", "multipack", "box", "bundel", "tray", "krat", "duopack", "trio", "set")
 REGEX_LOTS = re.compile(r"\b([2-9]|[1-9]\d)\s*(-?pack|x|st\.?|stuks|flessen|tubes)\b", re.IGNORECASE)
 
-def extraire_prix(val):
-    if isinstance(val, (int, float)):
-        return round(float(val), 2)
-    if isinstance(val, dict):
-        return extraire_prix(val.get("value") or val.get("amount") or val.get("price"))
-    if isinstance(val, str):
-        m = re.search(r"(\d+[.,]\d{2})", val)
+def extraire_prix_dm(obj):
+    if isinstance(obj, (int, float)) and 0.1 < obj < 200:
+        return round(float(obj), 2)
+    if isinstance(obj, str):
+        m = re.search(r"(\d+[.,]\d{2})", obj)
         if m:
             return round(float(m.group(1).replace(",", ".")), 2)
+    if isinstance(obj, dict):
+        # Priorité au prix courant dans tileData (on ignore basePrice = prix au litre/kg)
+        for cle in ("current", "price", "value", "amount", "formattedValue"):
+            if cle in obj:
+                res = extraire_prix_dm(obj[cle])
+                if res:
+                    return res
     return None
 
 def get_ah_token():
@@ -83,25 +88,15 @@ def scrape_dm_de(session, query):
             )
             print(f"DM [{query}]: {r.status_code}")
             if r.status_code == 429 and tentative == 0:
-                time.sleep(10)
+                time.sleep(12)
                 continue
             if r.status_code != 200:
                 return ""
-            data = r.json()
-            products = data.get("products", [])
-            for p in products:
-                val = (
-                    extraire_prix(p.get("price"))
-                    or extraire_prix(p.get("priceLocalized"))
-                    or extraire_prix(p.get("currentPrice"))
-                )
+            for p in r.json().get("products", []):
+                val = extraire_prix_dm(p.get("tileData", {}).get("price"))
                 if val:
-                    print(f"  DM retenu: {p.get('name', '')} = {val}")
+                    print(f"  DM retenu: {p.get('title', '')} = {val}")
                     return val
-            if products:
-                print("  DM debug clés:", list(products[0].keys())[:10])
-            else:
-                print("  DM debug vide, clés:", list(data.keys())[:10])
             return ""
         except Exception as e:
             print(f"DM erreur [{query}]:", e)
@@ -126,7 +121,7 @@ def main():
         print(f"-> {item['nom']} | DE: {p_de} | NL: {p_nl}")
         rows.append([item["nom"], item["cat"], item["unite"], "", p_de, p_nl])
         if item["q_de"]:
-            time.sleep(5)
+            time.sleep(6)
 
     with open("prix_frontiere.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, delimiter=";")
