@@ -12,13 +12,14 @@ PANIER_CIBLE = [
     {"nom": "Lessive Ariel", "cat": "Entretien", "unite": "1L/Pods", "q_nl": "Ariel wasmiddel", "q_de": "Ariel Waschmittel"},
 ]
 
-MOTS_LOTS = ("voordeel", "multipack", "stuks", "pack", "tray", "krat", " x ", "2x", "3x", "4x", "6x", "12x")
+MOTS_LOTS = ("voordeel", "multipack", "box", "bundel", "tray", "krat", "duopack", "trio", "set")
+REGEX_LOTS = re.compile(r"\b([2-9]|[1-9]\d)\s*(-?pack|x|st\.?|stuks|flessen|tubes)\b", re.IGNORECASE)
 
 def extraire_prix(val):
     if isinstance(val, (int, float)):
         return round(float(val), 2)
     if isinstance(val, dict):
-        return extraire_prix(val.get("value") or val.get("amount"))
+        return extraire_prix(val.get("value") or val.get("amount") or val.get("price"))
     if isinstance(val, str):
         m = re.search(r"(\d+[.,]\d{2})", val)
         if m:
@@ -46,21 +47,22 @@ def scrape_ah_nl(query, token):
         r = requests.get(
             "https://api.ah.nl/mobile-services/product/search/v2",
             headers={"Authorization": f"Bearer {token}", "User-Agent": "Appie/8.22.3", "x-application": "AHWEBSHOP"},
-            params={"query": query, "size": 10, "sortOn": "RELEVANCE"},
+            params={"query": query, "size": 15, "sortOn": "RELEVANCE"},
             timeout=15,
         )
         if r.status_code != 200:
             return ""
         products = r.json().get("products", [])
-        # 1er passage : on évite les gros lots / multipacks
         for p in products:
-            texte = f"{p.get('title', '')} {p.get('salesUnitSize', '')}".lower()
-            if any(mot in texte for mot in MOTS_LOTS):
+            titre = p.get("title", "")
+            unite = p.get("salesUnitSize", "")
+            texte = f"{titre} {unite}".lower()
+            if any(mot in texte for mot in MOTS_LOTS) or REGEX_LOTS.search(texte):
                 continue
             price = p.get("currentPrice") or p.get("priceBeforeBonus")
             if price:
+                print(f"  AH retenu: {titre} ({unite}) = {price}")
                 return round(float(price), 2)
-        # Secours : si tous les résultats sont des lots, on prend le premier
         for p in products:
             price = p.get("currentPrice") or p.get("priceBeforeBonus")
             if price:
@@ -69,31 +71,37 @@ def scrape_ah_nl(query, token):
         print(f"AH erreur [{query}]:", e)
     return ""
 
-def scrape_dm_de(query):
+def scrape_dm_de(session, query):
     if not query:
         return ""
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/128.0.0.0 Safari/537.36",
-        "Accept": "application/json",
-    }
     for tentative in range(2):
         try:
-            r = requests.get(
+            r = session.get(
                 "https://product-search.services.dmtech.com/de/search/crawl",
                 params={"query": query, "searchType": "product", "pageSize": 5},
-                headers=headers,
                 timeout=15,
             )
             print(f"DM [{query}]: {r.status_code}")
             if r.status_code == 429 and tentative == 0:
-                time.sleep(8)
+                time.sleep(10)
                 continue
             if r.status_code != 200:
                 return ""
-            for p in r.json().get("products", []):
-                val = extraire_prix(p.get("price")) or extraire_prix(p.get("priceLocalized"))
+            data = r.json()
+            products = data.get("products", [])
+            for p in products:
+                val = (
+                    extraire_prix(p.get("price"))
+                    or extraire_prix(p.get("priceLocalized"))
+                    or extraire_prix(p.get("currentPrice"))
+                )
                 if val:
+                    print(f"  DM retenu: {p.get('name', '')} = {val}")
                     return val
+            if products:
+                print("  DM debug clés:", list(products[0].keys())[:10])
+            else:
+                print("  DM debug vide, clés:", list(data.keys())[:10])
             return ""
         except Exception as e:
             print(f"DM erreur [{query}]:", e)
@@ -102,14 +110,23 @@ def scrape_dm_de(query):
 
 def main():
     token = get_ah_token()
+    dm_session = requests.Session()
+    dm_session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "de-DE,de;q=0.9",
+        "Origin": "https://www.dm.de",
+        "Referer": "https://www.dm.de/",
+    })
+
     rows = []
     for item in PANIER_CIBLE:
         p_nl = scrape_ah_nl(item["q_nl"], token)
-        p_de = scrape_dm_de(item["q_de"])
+        p_de = scrape_dm_de(dm_session, item["q_de"])
         print(f"-> {item['nom']} | DE: {p_de} | NL: {p_nl}")
         rows.append([item["nom"], item["cat"], item["unite"], "", p_de, p_nl])
         if item["q_de"]:
-            time.sleep(4)
+            time.sleep(5)
 
     with open("prix_frontiere.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, delimiter=";")
